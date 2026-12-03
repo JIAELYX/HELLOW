@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Coded Stargazer Lilies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background-color: #000000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    canvas {
+      display: block;
+      max-width: 100vw;
+      max-height: 100vh;
+      background: #000000;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const WIDTH = 540;
+    const HEIGHT = 960;
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+
+    // Convert centered coordinates (0,0 at center, +Y up) to canvas pixels
+    function toPx(x, y) {
+      return {
+        x: WIDTH * 0.5 + x,
+        y: HEIGHT * 0.5 - y
+      };
+    }
+
+    // Seeded pseudo-random generator so the drawing stays consistent
+    function mulberry32(seed) {
+      return function () {
+        let t = (seed += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function drawPolygon(points, fillColor, strokeColor = null, lineWidth = 1) {
+      if (!points.length) return;
+      ctx.beginPath();
+      const first = toPx(points[0].x, points[0].y);
+      ctx.moveTo(first.x, first.y);
+      for (let i = 1; i < points.length; i++) {
+        const pt = toPx(points[i].x, points[i].y);
+        ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+      if (strokeColor) {
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    }
+
+    function petalPoint(cx, cy, angleRad, length, width, u, vSide, ruffSeed = 0) {
+      const belly = Math.sin(Math.PI * Math.pow(u, 0.72)) * (1.0 - 0.25 * Math.pow(u, 3));
+      const halfW = width * 0.5 * belly;
+
+      let frill = 0;
+      if (Math.abs(vSide) > 0.75) {
+        frill = Math.sin(u * 38.0 + ruffSeed) * 2.2 * Math.pow(u, 0.5);
+      }
+
+      const localX = u * length;
+      const localY = vSide * halfW + frill - 14.0 * Math.pow(u, 2.6);
+
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+
+      return {
+        x: cx + localX * cosA - localY * sinA,
+        y: cy + localX * sinA + localY * cosA
+      };
+    }
+
+    function drawStargazerPetal(cx, cy, angleDeg, length, width, seed = 1, progress = 1) {
+      const ang = (angleDeg * Math.PI) / 180;
+      const steps = 28;
+      const curLen = length * progress;
+      const curWid = width * progress;
+
+      // 1. Crisp frosted white outer edge
+      const leftOuter = [];
+      const rightOuter = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        leftOuter.push(petalPoint(cx, cy, ang, curLen * 1.03, curWid * 1.12, u, -1.0, seed));
+        rightOuter.push(petalPoint(cx, cy, ang, curLen * 1.03, curWid * 1.12, u, 1.0, seed + 2.1));
+      }
+      drawPolygon([...leftOuter, ...rightOuter.reverse()], "#f5f5f7", "#ffffff", 1);
+
+      // 2. Deep magenta-crimson body
+      const leftMid = [];
+      const rightMid = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        const edgeFactor = u > 0.55 ? 0.78 : 0.86;
+        leftMid.push(petalPoint(cx, cy, ang, curLen * 0.96, curWid * edgeFactor, u, -1.0, seed));
+        rightMid.push(petalPoint(cx, cy, ang, curLen * 0.96, curWid * edgeFactor, u, 1.0, seed));
+      }
+      drawPolygon([...leftMid, ...rightMid.reverse()], "#c8104e", "#d81b60", 1);
+
+      // 3. Dark crimson core shadow
+      const leftCore = [];
+      const rightCore = [];
+      for (let i = 0; i < 18; i++) {
+        const u = (i / 17) * 0.72;
+        leftCore.push(petalPoint(cx, cy, ang, curLen * 0.85, curWid * 0.42, u, -1.0, seed));
+        rightCore.push(petalPoint(cx, cy, ang, curLen * 0.85, curWid * 0.42, u, 1.0, seed));
+      }
+      drawPolygon([...leftCore, ...rightCore.reverse()], "#8e0836");
+
+      // 4. Chartreuse yellow-green center stripe
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const u = (i / 15) * 0.58;
+        const pt = toPx(...Object.values(petalPoint(cx, cy, ang, curLen, curWid * 0.14, u, 0.0, seed)));
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.strokeStyle = "#b8c928";
+      ctx.lineWidth = Math.max(2, curWid * 0.11);
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      // 5. Dark burgundy speckles along throat
+      const rng = mulberry32(Math.floor(seed * 100));
+      const dotRadius = Math.max(1.2, curWid * 0.03);
+      ctx.fillStyle = "#5c0522";
+      for (let i = 3; i < 13; i++) {
+        const u = (i / 15) * 0.52;
+        for (const side of [-0.45, 0.45]) {
+          const offset = rng() * 0.09 - 0.04;
+          const sp = petalPoint(cx, cy, ang, curLen, curWid * (0.14 + offset), u, side, seed);
+          const px = toPx(sp.x, sp.y);
+          ctx.beginPath();
+          ctx.arc(px.x, px.y, dotRadius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawStamen(cx, cy, angleDeg, length, curveDeg = 18, progress = 1) {
+      const len = length * progress;
+      const ang = (angleDeg * Math.PI) / 180;
+      const midAng = ((angleDeg + curveDeg * 0.5) * Math.PI) / 180;
+      const endAng = ((angleDeg + curveDeg) * Math.PI) / 180;
+
+      const x0 = cx;
+      const y0 = cy;
+      const x1 = x0 + len * 0.55 * Math.cos(ang);
+      const y1 = y0 + len * 0.55 * Math.sin(ang);
+      const x2 = x1 + len * 0.48 * Math.cos(midAng);
+      const y2 = y1 + len * 0.48 * Math.sin(midAng);
+      const x3 = x2 + len * 0.15 * Math.cos(endAng);
+      const y3 = y2 + len * 0.15 * Math.sin(endAng);
+
+      const p0 = toPx(x0, y0);
+      const p1 = toPx(x1, y1);
+      const p2 = toPx(x2, y2);
+
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.strokeStyle = "#cddc39";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.strokeStyle = "#dce775";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      if (progress > 0.7) {
+        const antherPts = [];
+        const localRect = [
+          { dx: 0, dy: -1.75 },
+          { dx: 8, dy: -1.75 },
+          { dx: 8, dy: 1.75 },
+          { dx: 0, dy: 1.75 }
+        ];
+        for (const c of localRect) {
+          antherPts.push({
+            x: x3 + c.dx * Math.cos(endAng) - c.dy * Math.sin(endAng),
+            y: y3 + c.dx * Math.sin(endAng) + c.dy * Math.cos(endAng)
+          });
+        }
+        drawPolygon(antherPts, "#7a492a", "#5d3a24", 1);
+      }
+    }
+
+    function drawLilyCluster(cx, cy, scale = 1.0, baseAngle = 0, seed = 1, progress = 1) {
+      // Back 3 petals
+      for (let idx = 0; idx < 3; idx++) {
+        const ang = baseAngle + idx * 120 + 25;
+        drawStargazerPetal(cx, cy, ang, 118 * scale, 56 * scale, seed + idx * 1.7, progress);
+      }
+      // Front 3 petals
+      for (let idx = 0; idx < 3; idx++) {
+        const ang = baseAngle + idx * 120 + 85;
+        drawStargazerPetal(cx, cy, ang, 124 * scale, 60 * scale, seed + 10 + idx * 2.3, progress);
+      }
+      // 6 stamens
+      for (let sIdx = 0; sIdx < 6; sIdx++) {
+        const sAng = baseAngle + sIdx * 60 + 12;
+        const curl = sIdx % 2 === 0 ? -22 : 22;
+        drawStamen(cx, cy, sAng, 54 * scale, curl, progress);
+      }
+    }
+
+    function drawStems(progress = 1) {
+      const stems = [
+        { from: { x: -40, y: -460 }, to: { x: -25, y: 175 }, width: 9 },
+        { from: { x: -25, y: -460 }, to: { x: 75, y: 45 }, width: 8 },
+        { from: { x: -15, y: -460 }, to: { x: -15, y: -130 }, width: 8 }
+      ];
+
+      for (const stem of stems) {
+        const curX = stem.from.x + (stem.to.x - stem.from.x) * progress;
+        const curY = stem.from.y + (stem.to.y - stem.from.y) * progress;
+        const p1 = toPx(stem.from.x, stem.from.y);
+        const p2 = toPx(curX, curY);
+
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.strokeStyle = "#3b6e22";
+        ctx.lineWidth = stem.width;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      }
+    }
+
+    function drawVideoStreaks(timeShift = 0) {
+      const rng = mulberry32(42);
+      const colors = ["#ffffff", "#f48fb1", "#e0e0e0", "#f8bbd0"];
+      const zones = [
+        { xmin: -130, xmax: 130, ymin: 60, ymax: 290, count: 140 },
+        { xmin: -150, xmax: 150, ymin: -240, ymax: 20, count: 140 }
+      ];
+
+      for (const z of zones) {
+        for (let i = 0; i < z.count; i++) {
+          const y = z.ymin + rng() * (z.ymax - z.ymin);
+          const baseStart = z.xmin + rng() * (z.xmax - z.xmin - 40);
+          const wobble = Math.sin(timeShift * 2 + i) * 6;
+          const xStart = baseStart + wobble;
+          const streakLen = 25 + rng() * 70;
+          const color = colors[Math.floor(rng() * colors.length)];
+          const thickness = rng() > 0.66 ? 2 : 1;
+
+          const p1 = toPx(xStart, y);
+          const p2 = toPx(Math.min(z.xmax, xStart + streakLen), y);
+
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = thickness;
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1.0;
+    }
+
+    let startTime = null;
+    function animate(timestamp) {
+      if (!startTime) startTime = timestamp;
+      const elapsed = (timestamp - startTime) / 1000;
+
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      // Smooth blooming sequence
+      const stemProgress = Math.min(1, elapsed / 0.8);
+      const bloomProgress = Math.max(0, Math.min(1, (elapsed - 0.5) / 1.2));
+      const easeBloom = 1 - Math.pow(1 - bloomProgress, 3);
+
+      drawStems(stemProgress);
+
+      if (easeBloom > 0.01) {
+        drawLilyCluster(-25, 175, 1.05, 20, 1.5, easeBloom);
+        drawLilyCluster(-15, -130, 1.08, -15, 7.2, easeBloom);
+      }
+
+      if (elapsed > 1.3) {
+        drawVideoStreaks(elapsed);
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+    </html>
+    
