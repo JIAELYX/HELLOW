@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Coded Stargazer Lilies</title>
+  <title>Stargazer Lilies & Buds</title>
   <style>
     * {
       box-sizing: border-box;
@@ -17,7 +17,6 @@
       align-items: center;
       min-height: 100vh;
       overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     canvas {
       display: block;
@@ -39,7 +38,6 @@
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
 
-    // Convert centered coordinates (0,0 at center, +Y up) to canvas pixels
     function toPx(x, y) {
       return {
         x: WIDTH * 0.5 + x,
@@ -47,7 +45,6 @@
       };
     }
 
-    // Seeded pseudo-random generator so the drawing stays consistent
     function mulberry32(seed) {
       return function () {
         let t = (seed += 0x6d2b79f5);
@@ -60,8 +57,8 @@
     function drawPolygon(points, fillColor, strokeColor = null, lineWidth = 1) {
       if (!points.length) return;
       ctx.beginPath();
-      const first = toPx(points[0].x, points[0].y);
-      ctx.moveTo(first.x, first.y);
+      const p0 = toPx(points[0].x, points[0].y);
+      ctx.moveTo(p0.x, p0.y);
       for (let i = 1; i < points.length; i++) {
         const pt = toPx(points[i].x, points[i].y);
         ctx.lineTo(pt.x, pt.y);
@@ -76,17 +73,17 @@
       }
     }
 
-    function petalPoint(cx, cy, angleRad, length, width, u, vSide, ruffSeed = 0) {
-      const belly = Math.sin(Math.PI * Math.pow(u, 0.72)) * (1.0 - 0.25 * Math.pow(u, 3));
+    // Sculpted lily petal point with recurved tip and ruffled border
+    function petalPoint(cx, cy, angleRad, length, width, u, vSide, ruffSeed = 0, curlAmount = 18) {
+      const belly = Math.sin(Math.PI * Math.pow(u, 0.68)) * (1.0 - 0.22 * Math.pow(u, 3));
       const halfW = width * 0.5 * belly;
 
-      let frill = 0;
-      if (Math.abs(vSide) > 0.75) {
-        frill = Math.sin(u * 38.0 + ruffSeed) * 2.2 * Math.pow(u, 0.5);
-      }
+      const frill = Math.abs(vSide) > 0.72
+        ? Math.sin(u * 44.0 + ruffSeed) * 2.8 * Math.pow(u, 0.45)
+        : 0;
 
       const localX = u * length;
-      const localY = vSide * halfW + frill - 14.0 * Math.pow(u, 2.6);
+      const localY = vSide * halfW + frill - curlAmount * Math.pow(u, 2.5);
 
       const cosA = Math.cos(angleRad);
       const sinA = Math.sin(angleRad);
@@ -97,74 +94,93 @@
       };
     }
 
-    function drawStargazerPetal(cx, cy, angleDeg, length, width, seed = 1, progress = 1) {
+    function drawStargazerPetal(cx, cy, angleDeg, length, width, seed = 1, progress = 1, curlAmount = 18) {
       const ang = (angleDeg * Math.PI) / 180;
-      const steps = 28;
+      const steps = 32;
       const curLen = length * progress;
       const curWid = width * progress;
 
-      // 1. Crisp frosted white outer edge
+      // 1. Feathery / frosted white outer rim
       const leftOuter = [];
       const rightOuter = [];
       for (let i = 0; i <= steps; i++) {
         const u = i / steps;
-        leftOuter.push(petalPoint(cx, cy, ang, curLen * 1.03, curWid * 1.12, u, -1.0, seed));
-        rightOuter.push(petalPoint(cx, cy, ang, curLen * 1.03, curWid * 1.12, u, 1.0, seed + 2.1));
+        leftOuter.push(petalPoint(cx, cy, ang, curLen * 1.04, curWid * 1.15, u, -1.0, seed, curlAmount));
+        rightOuter.push(petalPoint(cx, cy, ang, curLen * 1.04, curWid * 1.15, u, 1.0, seed + 2.3, curlAmount));
       }
-      drawPolygon([...leftOuter, ...rightOuter.reverse()], "#f5f5f7", "#ffffff", 1);
+      drawPolygon([...leftOuter, ...rightOuter.reverse()], "#f7f5f8", "#ffffff", 1.2);
 
-      // 2. Deep magenta-crimson body
+      // Fine feathery white fringe hairs along the petal edges
+      const fringeRng = mulberry32(Math.floor(seed * 777));
+      ctx.strokeStyle = "rgba(255, 250, 255, 0.65)";
+      ctx.lineWidth = 1;
+      for (let i = 3; i < steps; i++) {
+        const u = i / steps;
+        for (const side of [-1, 1]) {
+          const basePt = petalPoint(cx, cy, ang, curLen * 1.01, curWid * 1.04, u, side, seed, curlAmount);
+          const hairLen = 3 + fringeRng() * 6;
+          const outAng = ang + side * (Math.PI * 0.42 + (fringeRng() - 0.5) * 0.4);
+          const pA = toPx(basePt.x, basePt.y);
+          const pB = toPx(basePt.x + Math.cos(outAng) * hairLen, basePt.y + Math.sin(outAng) * hairLen);
+          ctx.beginPath();
+          ctx.moveTo(pA.x, pA.y);
+          ctx.lineTo(pB.x, pB.y);
+          ctx.stroke();
+        }
+      }
+
+      // 2. Rich magenta-crimson body
       const leftMid = [];
       const rightMid = [];
       for (let i = 0; i <= steps; i++) {
         const u = i / steps;
-        const edgeFactor = u > 0.55 ? 0.78 : 0.86;
-        leftMid.push(petalPoint(cx, cy, ang, curLen * 0.96, curWid * edgeFactor, u, -1.0, seed));
-        rightMid.push(petalPoint(cx, cy, ang, curLen * 0.96, curWid * edgeFactor, u, 1.0, seed));
+        const edgeFactor = u > 0.5 ? 0.76 : 0.85;
+        leftMid.push(petalPoint(cx, cy, ang, curLen * 0.96, curWid * edgeFactor, u, -1.0, seed, curlAmount));
+        rightMid.push(petalPoint(cx, cy, ang, curLen * 0.96, curWid * edgeFactor, u, 1.0, seed, curlAmount));
       }
-      drawPolygon([...leftMid, ...rightMid.reverse()], "#c8104e", "#d81b60", 1);
+      drawPolygon([...leftMid, ...rightMid.reverse()], "#c60d4c", "#d81b60", 1);
 
-      // 3. Dark crimson core shadow
+      // 3. Deeper burgundy shadow near the base
       const leftCore = [];
       const rightCore = [];
       for (let i = 0; i < 18; i++) {
-        const u = (i / 17) * 0.72;
-        leftCore.push(petalPoint(cx, cy, ang, curLen * 0.85, curWid * 0.42, u, -1.0, seed));
-        rightCore.push(petalPoint(cx, cy, ang, curLen * 0.85, curWid * 0.42, u, 1.0, seed));
+        const u = (i / 17) * 0.68;
+        leftCore.push(petalPoint(cx, cy, ang, curLen * 0.82, curWid * 0.45, u, -1.0, seed, curlAmount));
+        rightCore.push(petalPoint(cx, cy, ang, curLen * 0.82, curWid * 0.45, u, 1.0, seed, curlAmount));
       }
-      drawPolygon([...leftCore, ...rightCore.reverse()], "#8e0836");
+      drawPolygon([...leftCore, ...rightCore.reverse()], "#880734");
 
-      // 4. Chartreuse yellow-green center stripe
+      // 4. Lime / chartreuse yellow-green center stripe
       ctx.beginPath();
-      for (let i = 0; i < 16; i++) {
-        const u = (i / 15) * 0.58;
-        const pt = toPx(...Object.values(petalPoint(cx, cy, ang, curLen, curWid * 0.14, u, 0.0, seed)));
-        if (i === 0) ctx.moveTo(pt.x, pt.y);
-        else ctx.lineTo(pt.x, pt.y);
+      for (let i = 0; i < 18; i++) {
+        const u = (i / 17) * 0.62;
+        const pt = petalPoint(cx, cy, ang, curLen, curWid * 0.16, u, 0.0, seed, curlAmount);
+        const px = toPx(pt.x, pt.y);
+        if (i === 0) ctx.moveTo(px.x, px.y);
+        else ctx.lineTo(px.x, px.y);
       }
-      ctx.strokeStyle = "#b8c928";
-      ctx.lineWidth = Math.max(2, curWid * 0.11);
+      ctx.strokeStyle = "#a8c624";
+      ctx.lineWidth = Math.max(2.5, curWid * 0.13);
       ctx.lineCap = "round";
       ctx.stroke();
 
-      // 5. Dark burgundy speckles along throat
-      const rng = mulberry32(Math.floor(seed * 100));
-      const dotRadius = Math.max(1.2, curWid * 0.03);
-      ctx.fillStyle = "#5c0522";
-      for (let i = 3; i < 13; i++) {
-        const u = (i / 15) * 0.52;
-        for (const side of [-0.45, 0.45]) {
-          const offset = rng() * 0.09 - 0.04;
-          const sp = petalPoint(cx, cy, ang, curLen, curWid * (0.14 + offset), u, side, seed);
-          const px = toPx(sp.x, sp.y);
-          ctx.beginPath();
-          ctx.arc(px.x, px.y, dotRadius, 0, Math.PI * 2);
-          ctx.fill();
-        }
+      // 5. Dense dark maroon/burgundy speckles across the petal body & stripe
+      const rng = mulberry32(Math.floor(seed * 1337));
+      const speckleCount = Math.floor(75 * progress);
+      for (let s = 0; s < speckleCount; s++) {
+        const u = 0.08 + rng() * 0.78;
+        const spread = (rng() * 2 - 1) * (0.72 - u * 0.35);
+        const sp = petalPoint(cx, cy, ang, curLen, curWid * spread, u, 1.0, seed, curlAmount);
+        const px = toPx(sp.x, sp.y);
+        const r = (1.0 + rng() * 1.8) * Math.max(0.7, progress);
+        ctx.fillStyle = rng() > 0.35 ? "#4a041b" : "#2d0210";
+        ctx.beginPath();
+        ctx.arc(px.x, px.y, r, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
-    function drawStamen(cx, cy, angleDeg, length, curveDeg = 18, progress = 1) {
+    function drawStamen(cx, cy, angleDeg, length, curveDeg = 20, progress = 1) {
       const len = length * progress;
       const ang = (angleDeg * Math.PI) / 180;
       const midAng = ((angleDeg + curveDeg * 0.5) * Math.PI) / 180;
@@ -176,8 +192,8 @@
       const y1 = y0 + len * 0.55 * Math.sin(ang);
       const x2 = x1 + len * 0.48 * Math.cos(midAng);
       const y2 = y1 + len * 0.48 * Math.sin(midAng);
-      const x3 = x2 + len * 0.15 * Math.cos(endAng);
-      const y3 = y2 + len * 0.15 * Math.sin(endAng);
+      const x3 = x2 + len * 0.16 * Math.cos(endAng);
+      const y3 = y2 + len * 0.16 * Math.sin(endAng);
 
       const p0 = toPx(x0, y0);
       const p1 = toPx(x1, y1);
@@ -186,24 +202,24 @@
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
-      ctx.strokeStyle = "#cddc39";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#b5cc2e";
+      ctx.lineWidth = 2.2;
       ctx.stroke();
 
       ctx.beginPath();
       ctx.moveTo(p1.x, p1.y);
       ctx.lineTo(p2.x, p2.y);
-      ctx.strokeStyle = "#dce775";
+      ctx.strokeStyle = "#d4e157";
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      if (progress > 0.7) {
+      if (progress > 0.65) {
         const antherPts = [];
         const localRect = [
-          { dx: 0, dy: -1.75 },
-          { dx: 8, dy: -1.75 },
-          { dx: 8, dy: 1.75 },
-          { dx: 0, dy: 1.75 }
+          { dx: -2, dy: -2.2 },
+          { dx: 8, dy: -2.2 },
+          { dx: 8, dy: 2.2 },
+          { dx: -2, dy: 2.2 }
         ];
         for (const c of localRect) {
           antherPts.push({
@@ -211,69 +227,122 @@
             y: y3 + c.dx * Math.sin(endAng) + c.dy * Math.cos(endAng)
           });
         }
-        drawPolygon(antherPts, "#7a492a", "#5d3a24", 1);
+        drawPolygon(antherPts, "#8d5b34", "#593418", 1);
       }
     }
 
-    function drawLilyCluster(cx, cy, scale = 1.0, baseAngle = 0, seed = 1, progress = 1) {
+    function drawLilyBloom(cx, cy, scale = 1.0, baseAngle = 0, seed = 1, progress = 1) {
       // Back 3 petals
       for (let idx = 0; idx < 3; idx++) {
-        const ang = baseAngle + idx * 120 + 25;
-        drawStargazerPetal(cx, cy, ang, 118 * scale, 56 * scale, seed + idx * 1.7, progress);
+        const ang = baseAngle + idx * 120 + 20;
+        drawStargazerPetal(cx, cy, ang, 115 * scale, 58 * scale, seed + idx * 1.9, progress, 16);
       }
       // Front 3 petals
       for (let idx = 0; idx < 3; idx++) {
-        const ang = baseAngle + idx * 120 + 85;
-        drawStargazerPetal(cx, cy, ang, 124 * scale, 60 * scale, seed + 10 + idx * 2.3, progress);
+        const ang = baseAngle + idx * 120 + 82;
+        drawStargazerPetal(cx, cy, ang, 122 * scale, 62 * scale, seed + 12 + idx * 2.4, progress, 20);
       }
       // 6 stamens
       for (let sIdx = 0; sIdx < 6; sIdx++) {
-        const sAng = baseAngle + sIdx * 60 + 12;
-        const curl = sIdx % 2 === 0 ? -22 : 22;
-        drawStamen(cx, cy, sAng, 54 * scale, curl, progress);
+        const sAng = baseAngle + sIdx * 60 + 14;
+        const curl = sIdx % 2 === 0 ? -24 : 24;
+        drawStamen(cx, cy, sAng, 52 * scale, curl, progress);
+      }
+    }
+
+    // Green & burgundy-spotted lily bud (upright or hanging)
+    function drawLilyBud(cx, cy, angleDeg, length, width, seed = 5, progress = 1) {
+      const ang = (angleDeg * Math.PI) / 180;
+      const curLen = length * progress;
+      const curWid = width * progress;
+      const steps = 24;
+
+      const leftPts = [];
+      const rightPts = [];
+      for (let i = 0; i <= steps; i++) {
+        const u = i / steps;
+        // Bud tapers to a point at u = 1
+        const profile = Math.sin(Math.PI * Math.pow(u, 0.55)) * (1.0 - 0.35 * Math.pow(u, 2.2));
+        const halfW = curWid * 0.5 * profile;
+        const localX = u * curLen;
+
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+
+        leftPts.push({
+          x: cx + localX * cosA - (-halfW) * sinA,
+          y: cy + localX * sinA + (-halfW) * cosA
+        });
+        rightPts.push({
+          x: cx + localX * cosA - halfW * sinA,
+          y: cy + localX * sinA + halfW * cosA
+        });
+      }
+
+      drawPolygon([...leftPts, ...rightPts.reverse()], "#5e7d24", "#9ab84c", 1.2);
+
+      // Speckles on the bud
+      const rng = mulberry32(Math.floor(seed * 999));
+      for (let i = 0; i < 35 * progress; i++) {
+        const u = 0.1 + rng() * 0.82;
+        const profile = Math.sin(Math.PI * Math.pow(u, 0.55)) * (1.0 - 0.35 * Math.pow(u, 2.2));
+        const offset = (rng() * 2 - 1) * curWid * 0.42 * profile;
+        const localX = u * curLen;
+        const cosA = Math.cos(ang);
+        const sinA = Math.sin(ang);
+        const px = toPx(cx + localX * cosA - offset * sinA, cy + localX * sinA + offset * cosA);
+        ctx.fillStyle = "#4d0b1e";
+        ctx.beginPath();
+        ctx.arc(px.x, px.y, 1.3, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
 
     function drawStems(progress = 1) {
       const stems = [
-        { from: { x: -40, y: -460 }, to: { x: -25, y: 175 }, width: 9 },
-        { from: { x: -25, y: -460 }, to: { x: 75, y: 45 }, width: 8 },
-        { from: { x: -15, y: -460 }, to: { x: -15, y: -130 }, width: 8 }
+        { from: { x: 25, y: -470 }, to: { x: -115, y: 210 }, width: 9 },
+        { from: { x: 35, y: -470 }, to: { x: 95, y: 120 }, width: 9 },
+        { from: { x: 42, y: -470 }, to: { x: 85, y: 235 }, width: 6 },
+        { from: { x: 20, y: -470 }, to: { x: -75, y: -145 }, width: 8 },
+        { from: { x: 30, y: -470 }, to: { x: 120, y: -120 }, width: 6 }
       ];
 
-      for (const stem of stems) {
-        const curX = stem.from.x + (stem.to.x - stem.from.x) * progress;
-        const curY = stem.from.y + (stem.to.y - stem.from.y) * progress;
-        const p1 = toPx(stem.from.x, stem.from.y);
+      for (const s of stems) {
+        const curX = s.from.x + (s.to.x - s.from.x) * progress;
+        const curY = s.from.y + (s.to.y - s.from.y) * progress;
+        const p1 = toPx(s.from.x, s.from.y);
         const p2 = toPx(curX, curY);
 
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
-        ctx.strokeStyle = "#3b6e22";
-        ctx.lineWidth = stem.width;
+        ctx.strokeStyle = "#2f5e1a";
+        ctx.lineWidth = s.width;
         ctx.lineCap = "round";
         ctx.stroke();
       }
     }
 
-    function drawVideoStreaks(timeShift = 0) {
-      const rng = mulberry32(42);
-      const colors = ["#ffffff", "#f48fb1", "#e0e0e0", "#f8bbd0"];
+    // Horizontal motion / scanline streaks across the blooms and buds
+    function drawHorizontalStreaks(timeShift = 0) {
+      const rng = mulberry32(2026);
+      const colors = ["#ffffff", "#fce4ec", "#f48fb1", "#d81b60", "#e6ee9c"];
       const zones = [
-        { xmin: -130, xmax: 130, ymin: 60, ymax: 290, count: 140 },
-        { xmin: -150, xmax: 150, ymin: -240, ymax: 20, count: 140 }
+        { xmin: -245, xmax: 55, ymin: 95, ymax: 345, count: 160 },   // Top-left lily
+        { xmin: -25, xmax: 235, ymin: -5, ymax: 270, count: 160 },   // Right lily
+        { xmin: -245, xmax: 70, ymin: -275, ymax: -15, count: 150 },  // Lower-left lily
+        { xmin: 45, xmax: 185, ymin: -255, ymax: -95, count: 65 }     // Lower-right bud
       ];
 
       for (const z of zones) {
         for (let i = 0; i < z.count; i++) {
           const y = z.ymin + rng() * (z.ymax - z.ymin);
-          const baseStart = z.xmin + rng() * (z.xmax - z.xmin - 40);
-          const wobble = Math.sin(timeShift * 2 + i) * 6;
-          const xStart = baseStart + wobble;
-          const streakLen = 25 + rng() * 70;
+          const baseStart = z.xmin + rng() * (z.xmax - z.xmin - 35);
+          const drift = Math.sin(timeShift * 1.8 + i * 0.7) * 5;
+          const xStart = baseStart + drift;
+          const streakLen = 22 + rng() * 78;
           const color = colors[Math.floor(rng() * colors.length)];
-          const thickness = rng() > 0.66 ? 2 : 1;
+          const thickness = rng() > 0.7 ? 1.8 : 1;
 
           const p1 = toPx(xStart, y);
           const p2 = toPx(Math.min(z.xmax, xStart + streakLen), y);
@@ -282,7 +351,7 @@
           ctx.moveTo(p1.x, p1.y);
           ctx.lineTo(p2.x, p2.y);
           ctx.strokeStyle = color;
-          ctx.globalAlpha = 0.72;
+          ctx.globalAlpha = 0.52;
           ctx.lineWidth = thickness;
           ctx.stroke();
         }
@@ -298,20 +367,26 @@
       ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-      // Smooth blooming sequence
-      const stemProgress = Math.min(1, elapsed / 0.8);
-      const bloomProgress = Math.max(0, Math.min(1, (elapsed - 0.5) / 1.2));
+      const stemProgress = Math.min(1, elapsed / 0.75);
+      const bloomProgress = Math.max(0, Math.min(1, (elapsed - 0.4) / 1.25));
       const easeBloom = 1 - Math.pow(1 - bloomProgress, 3);
 
       drawStems(stemProgress);
 
       if (easeBloom > 0.01) {
-        drawLilyCluster(-25, 175, 1.05, 20, 1.5, easeBloom);
-        drawLilyCluster(-15, -130, 1.08, -15, 7.2, easeBloom);
+        // Upright top-right bud
+        drawLilyBud(85, 235, 82, 105, 52, 3.1, easeBloom);
+        // Hanging lower-right bud
+        drawLilyBud(120, -120, -112, 115, 64, 8.4, easeBloom);
+
+        // Three main stargazer lilies matching the screenshot positions
+        drawLilyBloom(-115, 210, 1.02, 15, 1.5, easeBloom);
+        drawLilyBloom(95, 120, 1.08, 42, 4.7, easeBloom);
+        drawLilyBloom(-75, -145, 1.05, -22, 9.2, easeBloom);
       }
 
-      if (elapsed > 1.3) {
-        drawVideoStreaks(elapsed);
+      if (elapsed > 1.2) {
+        drawHorizontalStreaks(elapsed);
       }
 
       requestAnimationFrame(animate);
@@ -320,5 +395,4 @@
     requestAnimationFrame(animate);
   </script>
 </body>
-    </html>
-    
+</html>
